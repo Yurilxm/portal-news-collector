@@ -78,11 +78,11 @@ def coletar_portal(portal, log=None, horas=None, progresso=None, cancelado=None,
         titulo = dados.get("titulo") or url
         corpo = dados.get("corpo")
 
-        resumo = None
+        resumo_ia = None
         if esta_habilitado() and corpo:
-            resumo = resumir_noticia(titulo, corpo, portal_nome=portal["nome"])
-            if resumo:
-                log(f"Resumo IA: {resumo[:80]}{'...' if len(resumo) > 80 else ''}")
+            resumo_ia = resumir_noticia(titulo, corpo, portal_nome=portal["nome"])
+            if resumo_ia:
+                log(f"Resumo IA: {resumo_ia[:80]}{'...' if len(resumo_ia) > 80 else ''}")
 
         arquivo_path = salvar_noticia_md(
             portal_nome=portal["nome"],
@@ -91,7 +91,7 @@ def coletar_portal(portal, log=None, horas=None, progresso=None, cancelado=None,
             data_publicacao=data_dt,
             autor=dados.get("autor"),
             conteudo=corpo,
-            resumo=resumo,
+            resumo=resumo_ia,
         )
 
         noticia_id = db.add_noticia(
@@ -104,7 +104,7 @@ def coletar_portal(portal, log=None, horas=None, progresso=None, cancelado=None,
             conteudo=corpo,
             imagem_url=dados.get("imagem_url"),
             arquivo_path=arquivo_path,
-            resumo=resumo,
+            resumo=resumo_ia,
         )
         if noticia_id:
             midias = extrair_midias(html, url)

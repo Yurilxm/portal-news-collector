@@ -8,12 +8,12 @@ import traceback
 import uuid
 from datetime import datetime, timezone
 
+from .config import MAX_JOBS_MANTIDOS
+STATUS_ATIVOS = ("pending", "running")
+
 _jobs: dict[str, dict] = {}
 _eventos_cancelamento: dict[str, threading.Event] = {}
 _lock = threading.Lock()
-
-MAX_JOBS_MANTIDOS = 200
-STATUS_ATIVOS = ("pending", "running")
 
 
 def _agora():

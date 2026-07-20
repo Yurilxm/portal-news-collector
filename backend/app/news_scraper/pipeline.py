@@ -2,14 +2,14 @@
 
 import time
 
+from ..config import DELAY_ENTRE_REQUISICOES
 from . import db
 from .extractor import extract_with_mask, extrair_midias
 from .fetcher import fetch_html
 from .mask import obter_links_portal
+from .ollama_client import resumir_noticia, esta_habilitado
 from .storage import salvar_noticia_md
 from .utils import data_cutoff_horas, parse_data
-
-DELAY_ENTRE_REQUISICOES = 1.0
 
 
 def coletar_portal(portal, log=None, horas=None, progresso=None, cancelado=None, pular_redeteccao=False):
@@ -76,13 +76,22 @@ def coletar_portal(portal, log=None, horas=None, progresso=None, cancelado=None,
             continue
 
         titulo = dados.get("titulo") or url
+        corpo = dados.get("corpo")
+
+        resumo = None
+        if esta_habilitado() and corpo:
+            resumo = resumir_noticia(titulo, corpo, portal_nome=portal["nome"])
+            if resumo:
+                log(f"Resumo IA: {resumo[:80]}{'...' if len(resumo) > 80 else ''}")
+
         arquivo_path = salvar_noticia_md(
             portal_nome=portal["nome"],
             titulo=titulo,
             url=url,
             data_publicacao=data_dt,
             autor=dados.get("autor"),
-            conteudo=dados.get("corpo"),
+            conteudo=corpo,
+            resumo=resumo,
         )
 
         noticia_id = db.add_noticia(
@@ -92,9 +101,10 @@ def coletar_portal(portal, log=None, horas=None, progresso=None, cancelado=None,
             data_publicacao=data_dt.isoformat() if data_dt else None,
             data_desconhecida=data_desconhecida,
             autor=dados.get("autor"),
-            conteudo=dados.get("corpo"),
+            conteudo=corpo,
             imagem_url=dados.get("imagem_url"),
             arquivo_path=arquivo_path,
+            resumo=resumo,
         )
         if noticia_id:
             midias = extrair_midias(html, url)

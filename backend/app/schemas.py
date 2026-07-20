@@ -27,6 +27,7 @@ class NoticiaOut(BaseModel):
     data_desconhecida: bool
     autor: Optional[str]
     conteudo: Optional[str]
+    resumo: Optional[str] = None
     imagem_url: Optional[str] = None
     imagens_extra: list[str] = []
     videos: list[str] = []
@@ -92,3 +93,14 @@ class JobOut(BaseModel):
     progresso: ProgressoOut = ProgressoOut(atual=0, total=0)
     criado_em: str
     atualizado_em: str
+
+
+class OllamaStatusOut(BaseModel):
+    habilitado: bool
+    base_url: str
+    modelo_configurado: str
+    online: bool
+    versao: Optional[str] = None
+    modelo_disponivel: bool
+    modelos_instalados: list[str] = []
+    erro: Optional[str] = None

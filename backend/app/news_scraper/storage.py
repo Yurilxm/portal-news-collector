@@ -13,7 +13,7 @@ def _yaml_escapar(valor):
     return f'"{texto}"'
 
 
-def salvar_noticia_md(portal_nome, titulo, url, data_publicacao, autor, conteudo):
+def salvar_noticia_md(portal_nome, titulo, url, data_publicacao, autor, conteudo, resumo=None):
     portal_slug = slugify(portal_nome)
     data_str = data_publicacao.strftime("%Y-%m-%d") if data_publicacao else "sem-data"
     pasta = DATA_DIR / portal_slug / data_str
@@ -32,8 +32,10 @@ def salvar_noticia_md(portal_nome, titulo, url, data_publicacao, autor, conteudo
         f"portal: {_yaml_escapar(portal_nome)}\n"
         f"data_publicacao: {_yaml_escapar(data_str)}\n"
         f"autor: {_yaml_escapar(autor)}\n"
-        "---\n\n"
     )
+    if resumo:
+        front_matter += f"resumo: {_yaml_escapar(resumo)}\n"
+    front_matter += "---\n\n"
     arquivo.write_text(front_matter + (conteudo or ""), encoding="utf-8")
     return str(arquivo)
 

@@ -25,14 +25,40 @@ Sistema para coletar notícias de portais brasileiros de forma automatizada. O b
 2. **Detecção de máscara** — heurísticas analisam o HTML e derivam seletores CSS para links, título, data e autor.
 3. **Descoberta de links** — a listagem é carregada (HTTP ou Playwright para paginação dinâmica).
 4. **Extração** — cada matéria é baixada e processada com trafilatura + seletores detectados.
-5. **Persistência** — notícias novas são gravadas no banco e em arquivos `.md` com front-matter YAML.
+5. **Resumo IA** *(opcional)* — se Ollama estiver habilitado, gera um resumo em português via `llama3.1:8b`.
+6. **Persistência** — notícias novas são gravadas no banco e em arquivos `.md` com front-matter YAML.
 
 ## Requisitos
 
 - Python 3.11 ou superior
 - Chromium (instalado via Playwright)
+- Ollama *(opcional)* — para resumo automático de notícias
 
 ## Instalação
+
+### Instalação automática (recomendado)
+
+**Windows (PowerShell):**
+
+```powershell
+.\install.ps1
+```
+
+**Linux/macOS:**
+
+```bash
+chmod +x install.sh start.sh
+./install.sh
+```
+
+O script faz tudo automaticamente:
+- Verifica Python 3.11+
+- Cria o ambiente virtual (`.venv`)
+- Instala dependências e Chromium (Playwright)
+- Copia `.env.example` → `.env` (se ainda não existir)
+- Testa conexão com o Ollama
+
+### Instalação manual
 
 ```bash
 # 1. Clonar ou acessar o projeto
@@ -52,9 +78,31 @@ pip install -r backend/requirements.txt
 
 # 4. Instalar o navegador Chromium para sites com paginação dinâmica
 python -m playwright install chromium
+
+# 5. Configurar variáveis de ambiente
+cp .env.example .env
+# Edite .env com a URL do Ollama e demais configs
 ```
 
 ## Execução
+
+### Com scripts (recomendado)
+
+**Windows:**
+
+```powershell
+.\start.ps1 backend    # terminal 1
+.\start.ps1 frontend   # terminal 2
+```
+
+**Linux/macOS:**
+
+```bash
+./start.sh backend     # terminal 1
+./start.sh frontend    # terminal 2
+```
+
+### Manual
 
 Abra dois terminais:
 
@@ -88,9 +136,11 @@ raspagem_portais/
 │   │   │   ├── portais.py
 │   │   │   ├── noticias.py
 │   │   │   ├── status.py
-│   │   │   └── jobs.py
+│   │   │   ├── jobs.py
+│   │   │   └── ollama.py
 │   │   └── news_scraper/        # Motor de scraping
 │   │       ├── pipeline.py      # Orquestração da coleta
+│   │       ├── ollama_client.py # Cliente Ollama (resumo IA)
 │   │       ├── mask.py          # Detecção de seletores CSS
 │   │       ├── link_discovery.py
 │   │       ├── extractor.py
@@ -102,6 +152,8 @@ raspagem_portais/
 │   ├── data/                    # Notícias coletadas (.md) — gerado em runtime
 │   ├── scraper.db               # Banco SQLite — gerado em runtime
 │   └── requirements.txt
+├── .env.example                 # Template de configuração
+├── .env                         # Config local (não commitar)
 └── frontend/
     ├── index.html
     ├── app.js
@@ -112,7 +164,9 @@ raspagem_portais/
 
 | Método | Rota | Descrição |
 |--------|------|-----------|
-| GET | `/health` | Health check |
+| GET | `/health` | Health check (inclui status do Ollama) |
+| GET | `/api/ollama/status` | Diagnóstico completo do Ollama |
+| POST | `/api/noticias/{id}/resumir` | Gerar/regenerar resumo IA de uma notícia |
 | GET/POST/PUT/DELETE | `/api/portais` | CRUD de portais |
 | POST | `/api/portais/{id}/detectar` | Job: detectar padrão HTML |
 | POST | `/api/portais/{id}/coletar` | Job: coletar notícias |
@@ -156,10 +210,42 @@ url: "https://..."
 portal: "Nome do Portal"
 data_publicacao: "2026-07-20"
 autor: "Redação"
+resumo: "Resumo gerado pelo Ollama..."
 ---
 
 Conteúdo completo da notícia...
 ```
+
+## Configuração (.env)
+
+Copie `.env.example` para `.env` na raiz do projeto:
+
+```bash
+cp .env.example .env
+```
+
+| Variável | Descrição | Padrão |
+|----------|-----------|--------|
+| `API_HOST` | Host do servidor FastAPI | `0.0.0.0` |
+| `API_PORT` | Porta do servidor | `8000` |
+| `CORS_ORIGINS` | Origens CORS (`*` ou lista separada por vírgula) | `*` |
+| `DELAY_ENTRE_REQUISICOES` | Pausa entre requisições na coleta (segundos) | `1.0` |
+| `OLLAMA_ENABLED` | Ativa resumo automático via IA | `false` |
+| `OLLAMA_BASE_URL` | URL do servidor Ollama | `http://localhost:11434` |
+| `OLLAMA_MODEL` | Modelo a usar | `llama3.1:8b` |
+| `OLLAMA_TIMEOUT` | Timeout das requisições ao Ollama (segundos) | `120` |
+| `OLLAMA_MAX_CONTENT_CHARS` | Máximo de caracteres enviados ao modelo | `6000` |
+
+### Modelo recomendado
+
+Entre os modelos disponíveis no servidor Ollama da InterTV, **`llama3.1:8b`** foi escolhido por oferecer o melhor equilíbrio entre qualidade de resumo em português e tempo de resposta. Alternativas:
+
+| Modelo | Quando usar |
+|--------|-------------|
+| `llama3.1:8b` | **Padrão** — melhor qualidade geral |
+| `mistral:latest` | Boa alternativa, um pouco mais rápido |
+| `llama3:latest` | Similar ao 3.1, porém versão anterior |
+| `phi3:latest` | Mais leve e rápido, qualidade inferior |
 
 ## Portais suportados
 
@@ -171,17 +257,14 @@ Para adicionar um portal:
 2. Clique em **Detectar padrão** para gerar os seletores CSS
 3. Clique em **Coletar** para iniciar a raspagem
 
-## Configuração
+## Configuração adicional
 
 | Item | Local | Valor padrão |
 |------|-------|--------------|
 | URL da API (frontend) | `frontend/app.js` | `http://localhost:8000/api` |
-| Banco SQLite | `backend/app/config.py` | `backend/scraper.db` |
-| Pasta de notícias | `backend/app/config.py` | `backend/data/` |
-| Delay entre requisições | `backend/app/news_scraper/pipeline.py` | 1 segundo |
-| CORS | `backend/app/main.py` | `*` (todas as origens) |
+| Variáveis de ambiente | `.env` | Ver `.env.example` |
 
-Para deploy, altere `API_BASE` em `frontend/app.js` e restrinja `allow_origins` no backend.
+Para deploy, altere `API_BASE` em `frontend/app.js` e restrinja `CORS_ORIGINS` no `.env`.
 
 ## Limitações conhecidas
 
@@ -189,7 +272,8 @@ Para deploy, altere `API_BASE` em `frontend/app.js` e restrinja `allow_origins` 
 - **Jobs voláteis** — reiniciar o servidor cancela jobs em andamento.
 - **Datas não parseadas** — matérias sem data reconhecida vão para a pasta `sem-data/`.
 - **Sites dinâmicos** — alguns portais exigem Playwright; timeouts podem ocorrer em listagens pesadas.
-- **CORS aberto** — adequado para desenvolvimento; restrinja em produção.
+- **Ollama opcional** — coleta funciona sem IA; resumo é ignorado se Ollama estiver offline.
+- **Coleta mais lenta com IA** — cada notícia nova gera uma chamada ao modelo (~5–30s).
 
 ## Desenvolvimento
 
@@ -209,6 +293,8 @@ open http://localhost:8000/docs
 | BeautifulSoup + lxml | Parsing HTML |
 | trafilatura | Extração de conteúdo |
 | Playwright | Renderização JS e "carregar mais" |
+| python-dotenv | Carregamento do `.env` |
+| Ollama (via HTTP) | Resumo automático de notícias |
 | dateparser | Parsing de datas em pt-BR |
 | python-slugify | Nomes de arquivo e pastas |
 

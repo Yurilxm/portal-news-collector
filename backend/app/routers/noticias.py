@@ -3,11 +3,11 @@
 import math
 from typing import Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
-from ..news_scraper import db
+from ..news_scraper import db, ollama_client
 from ..news_scraper.storage import remover_arquivo
-from ..schemas import ApagarNoticiasOut, NoticiasPaginadoOut
+from ..schemas import ApagarNoticiasOut, NoticiaOut, NoticiasPaginadoOut
 
 router = APIRouter()
 
@@ -52,3 +52,30 @@ def apagar_noticias(
     for caminho in caminhos:
         remover_arquivo(caminho)
     return {"apagadas": total}
+
+
+@router.post("/{noticia_id}/resumir", response_model=NoticiaOut)
+def gerar_resumo(noticia_id: int):
+    """Gera ou regenera o resumo IA de uma notícia já coletada."""
+    if not ollama_client.esta_habilitado():
+        raise HTTPException(status_code=503, detail="Ollama desabilitado. Ative OLLAMA_ENABLED no .env.")
+
+    noticia = db.get_noticia(noticia_id)
+    if not noticia:
+        raise HTTPException(status_code=404, detail="Notícia não encontrada.")
+    if not noticia.get("conteudo"):
+        raise HTTPException(status_code=422, detail="Notícia sem conteúdo para resumir.")
+
+    resumo = ollama_client.resumir_noticia(
+        noticia.get("titulo"), noticia["conteudo"], portal_nome=noticia.get("portal_nome"),
+    )
+    if not resumo:
+        raise HTTPException(status_code=502, detail="Falha ao gerar resumo via Ollama.")
+
+    db.update_noticia_resumo(noticia_id, resumo)
+    noticia = db.get_noticia(noticia_id)
+    midias = db.midias_por_noticias([noticia_id])
+    entrada = midias.get(noticia_id, {"imagens": [], "videos": []})
+    noticia["imagens_extra"] = [u for u in entrada["imagens"] if u != noticia.get("imagem_url")]
+    noticia["videos"] = entrada["videos"]
+    return noticia

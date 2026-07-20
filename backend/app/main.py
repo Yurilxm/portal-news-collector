@@ -3,8 +3,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .news_scraper import db
-from .routers import jobs, noticias, portais, status
+from .config import CORS_ORIGINS, OLLAMA_ENABLED, OLLAMA_MODEL
+from .news_scraper import db, ollama_client
+from .routers import jobs, noticias, ollama, portais, status
 
 app = FastAPI(
     title="Raspador Inteligente de Notícias",
@@ -12,11 +13,9 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# Liberado para qualquer origem: pensado para ser consumido por outros
-# backends/frontends. Restrinja allow_origins em produção se necessário.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -29,10 +28,16 @@ def on_startup():
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    payload = {"status": "ok", "ollama": {"habilitado": OLLAMA_ENABLED, "modelo": OLLAMA_MODEL}}
+    if OLLAMA_ENABLED:
+        status_ollama = ollama_client.verificar_status()
+        payload["ollama"]["online"] = status_ollama["online"]
+        payload["ollama"]["modelo_disponivel"] = status_ollama["modelo_disponivel"]
+    return payload
 
 
 app.include_router(portais.router, prefix="/api/portais", tags=["portais"])
 app.include_router(noticias.router, prefix="/api/noticias", tags=["noticias"])
 app.include_router(status.router, prefix="/api/status", tags=["status"])
 app.include_router(jobs.router, prefix="/api/jobs", tags=["jobs"])
+app.include_router(ollama.router, prefix="/api/ollama", tags=["ollama"])

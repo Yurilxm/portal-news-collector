@@ -68,6 +68,8 @@ def _migrar_schema(conn):
     colunas = {row["name"] for row in conn.execute("PRAGMA table_info(noticias)")}
     if "imagem_url" not in colunas:
         conn.execute("ALTER TABLE noticias ADD COLUMN imagem_url TEXT")
+    if "resumo" not in colunas:
+        conn.execute("ALTER TABLE noticias ADD COLUMN resumo TEXT")
 
 
 def init_db():
@@ -179,19 +181,38 @@ def apagar_noticias(portal_ids=None):
 
 
 def add_noticia(portal_id, url, titulo, data_publicacao, data_desconhecida,
-                 autor, conteudo, imagem_url, arquivo_path):
+                 autor, conteudo, imagem_url, arquivo_path, resumo=None):
     """Insere a notícia e devolve o id dela (ou None se já existia)."""
     with get_conn() as conn:
         cur = conn.execute(
             """
             INSERT OR IGNORE INTO noticias
-                (portal_id, url, titulo, data_publicacao, data_desconhecida, autor, conteudo, imagem_url, arquivo_path)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (portal_id, url, titulo, data_publicacao, data_desconhecida, autor, conteudo, imagem_url, arquivo_path, resumo)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (portal_id, url, titulo, data_publicacao, int(data_desconhecida),
-             autor, conteudo, imagem_url, arquivo_path),
+             autor, conteudo, imagem_url, arquivo_path, resumo),
         )
         return cur.lastrowid if cur.rowcount else None
+
+
+def get_noticia(noticia_id):
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            SELECT n.*, p.nome AS portal_nome
+            FROM noticias n
+            JOIN portais p ON p.id = n.portal_id
+            WHERE n.id = ?
+            """,
+            (noticia_id,),
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def update_noticia_resumo(noticia_id, resumo):
+    with get_conn() as conn:
+        conn.execute("UPDATE noticias SET resumo=? WHERE id=?", (resumo, noticia_id))
 
 
 def add_midias(noticia_id, imagens=None, videos=None):

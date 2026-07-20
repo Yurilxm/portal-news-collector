@@ -559,6 +559,12 @@ async function carregarNoticias() {
     corpo.appendChild(el("p", { html: `<strong>URL:</strong> <a href="${n.url}" target="_blank" rel="noopener">${n.url}</a>` }));
     corpo.appendChild(el("p", { html: `<strong>Autor:</strong> ${n.autor || "—"}` }));
     corpo.appendChild(el("p", { html: `<strong>Arquivo:</strong> <span class="codigo">${n.arquivo_path || "—"}</span>` }));
+    if (n.resumo) {
+      corpo.appendChild(el("div", { class: "resumo-ia" }, [
+        el("strong", { text: "Resumo (IA): " }),
+        el("span", { text: n.resumo }),
+      ]));
+    }
     corpo.appendChild(el("p", { text: n.conteudo || "sem conteúdo extraído" }));
 
     det.appendChild(corpo);

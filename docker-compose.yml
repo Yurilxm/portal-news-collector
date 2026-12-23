@@ -1,0 +1,27 @@
+services:
+  portal-news-api:
+    build: .
+    container_name: portal-news-api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8003:8000"
+    volumes:
+      - ./backend:/app/backend:ro
+      - ./frontend:/app/frontend:ro
+      - ./data:/app/data
+      - ./logs:/app/logs
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+    env_file:
+      - .env
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  portal-news-data:
+  portal-news-logs:
